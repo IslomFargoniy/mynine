@@ -287,7 +287,8 @@
             border-radius: 4px;
             margin-bottom: 12px;
             padding: 10px;
-            page-break-inside: avoid;
+            /* A long essay and its feedback rarely fit one page: let the card run on instead of leaving the header alone. */
+            page-break-inside: auto;
         }
 
         .feedback-title {
@@ -573,7 +574,7 @@
     @endunless
 
     <!-- Writing Task Detailed AI Feedback (If Available) -->
-    @php $hasFeedbackSection = false; @endphp
+    @php $hasFeedbackSection = false; $writingTaskNo = 0; @endphp
     @foreach($attempt->attempt_types as $type)
         @if($type->type && $type->type->name === 'Writing')
             @foreach($type->attempt_parts ?? [] as $part)
@@ -582,65 +583,50 @@
                         @if(optional($q->attempt_answer)->review_note_ai)
                             @php
                                 $hasFeedbackSection = true;
+                                $writingTaskNo++;
                                 $reviewText = $q->attempt_answer->review_note_ai;
+                                // The AI writes Markdown ("**Task Response:** 6"): allow bold marks between the label and the score.
                                 
-                                preg_match('/Overall Band Score:\s*([0-9.]+)/i', $reviewText, $matches);
+                                preg_match('/Overall Band Score:[\s*]*([0-9.]+)/i', $reviewText, $matches);
                                 $essayOverall = $matches[1] ?? null;
 
-                                preg_match('/Task Response:\s*([0-9.]+)/i', $reviewText, $matches);
+                                preg_match('/Task (?:Response|Achievement):[\s*]*([0-9.]+)/i', $reviewText, $matches);
                                 $taskResponse = $matches[1] ?? 'N/A';
 
-                                preg_match('/Coherence & Cohesion:\s*([0-9.]+)/i', $reviewText, $matches);
+                                preg_match('/Coherence (?:&|and) Cohesion:[\s*]*([0-9.]+)/i', $reviewText, $matches);
                                 $coherenceCohesion = $matches[1] ?? 'N/A';
 
-                                preg_match('/Lexical Resource:\s*([0-9.]+)/i', $reviewText, $matches);
+                                preg_match('/Lexical Resource:[\s*]*([0-9.]+)/i', $reviewText, $matches);
                                 $lexicalResource = $matches[1] ?? 'N/A';
 
-                                preg_match('/Grammatical Range & Accuracy:\s*([0-9.]+)/i', $reviewText, $matches);
+                                preg_match('/Grammatical Range (?:&|and) Accuracy:[\s*]*([0-9.]+)/i', $reviewText, $matches);
                                 $grammaticalRange = $matches[1] ?? 'N/A';
 
                                 $feedbackParts = explode('Detailed Feedback:', $reviewText);
-                                $detailedFeedback = count($feedbackParts) > 1 ? trim($feedbackParts[1]) : $reviewText;
+                                $detailedFeedback = count($feedbackParts) > 1 ? ltrim(trim($feedbackParts[1]), '* ') : $reviewText;
                             @endphp
                             <div style="page-break-before: always;">
-                                <div class="section-header">Writing Task {{ $loop->iteration }} Diagnostic Evaluation</div>
+                                <div class="section-header">Writing Task {{ $writingTaskNo }} Diagnostic Evaluation</div>
                                 <div class="feedback-card">
-                                    <table style="width: 100%; border-collapse: collapse; margin-bottom: 10px;">
+                                    {{-- Scores first in one row, then the essay full width: Dompdf neither clips nor grows a
+                                         max-height box inside a table cell, so a long essay used to run over the feedback below.
+                                         A plain block flows on to the next page instead. --}}
+                                    <div style="font-weight: bold; color: #1e1b4b; margin-bottom: 6px; text-transform: uppercase; font-size: 10px;">Criterion Band Scores:</div>
+                                    <table class="criteria-table" style="width: 100%; margin-bottom: 12px;">
                                         <tr>
-                                            <td style="width: 60%; vertical-align: top; padding-right: 12px; border-right: 1px solid #e2e8f0;">
-                                                <div style="font-weight: bold; color: #1e1b4b; margin-bottom: 4px; font-size: 10px;">Submitted Response:</div>
-                                                <div style="white-space: pre-wrap; color: #334155; font-size: 9px; line-height: 1.4; max-height: 280px;">{{ $q->attempt_answer->answer_text }}</div>
-                                            </td>
-                                            <td style="width: 40%; vertical-align: top; padding-left: 12px;">
-                                                <div style="font-weight: bold; color: #1e1b4b; margin-bottom: 6px; text-transform: uppercase; font-size: 10px;">Criterion Band Scores:</div>
-                                                <table class="criteria-table">
-                                                    <tr>
-                                                        <td style="color: #64748b;">Task Achievement:</td>
-                                                        <td style="text-align: right; font-weight: bold; color: #1e1b4b;">{{ $taskResponse }}</td>
-                                                    </tr>
-                                                    <tr>
-                                                        <td style="color: #64748b;">Coherence & Cohesion:</td>
-                                                        <td style="text-align: right; font-weight: bold; color: #1e1b4b;">{{ $coherenceCohesion }}</td>
-                                                    </tr>
-                                                    <tr>
-                                                        <td style="color: #64748b;">Lexical Resource:</td>
-                                                        <td style="text-align: right; font-weight: bold; color: #1e1b4b;">{{ $lexicalResource }}</td>
-                                                    </tr>
-                                                    <tr>
-                                                        <td style="color: #64748b;">Grammatical Range:</td>
-                                                        <td style="text-align: right; font-weight: bold; color: #1e1b4b;">{{ $grammaticalRange }}</td>
-                                                    </tr>
-                                                    @if($essayOverall)
-                                                    <tr style="background: #f8fafc;">
-                                                        <td style="padding: 5px 6px; color: #d97706; font-weight: bold; font-size: 10px;">Task Overall Band:</td>
-                                                        <td style="padding: 5px 6px; text-align: right; font-weight: bold; color: #d97706; font-size: 11px;">{{ $essayOverall }}</td>
-                                                    </tr>
-                                                    @endif
-                                                </table>
-                                            </td>
+                                            <td style="color: #64748b;">Task Achievement: <strong style="color: #1e1b4b;">{{ $taskResponse }}</strong></td>
+                                            <td style="color: #64748b;">Coherence & Cohesion: <strong style="color: #1e1b4b;">{{ $coherenceCohesion }}</strong></td>
+                                            <td style="color: #64748b;">Lexical Resource: <strong style="color: #1e1b4b;">{{ $lexicalResource }}</strong></td>
+                                            <td style="color: #64748b;">Grammatical Range: <strong style="color: #1e1b4b;">{{ $grammaticalRange }}</strong></td>
+                                            @if($essayOverall)
+                                            <td style="color: #d97706; font-weight: bold; text-align: right;">Task Overall: {{ $essayOverall }}</td>
+                                            @endif
                                         </tr>
                                     </table>
-                                    
+
+                                    <div style="font-weight: bold; color: #1e1b4b; margin-bottom: 4px; font-size: 10px;">Submitted Response:</div>
+                                    <div style="white-space: pre-wrap; color: #334155; font-size: 9px; line-height: 1.4; margin-bottom: 10px;">{{ $q->attempt_answer->answer_text }}</div>
+
                                     <div style="border-top: 1px solid #e2e8f0; padding-top: 8px; margin-top: 6px;">
                                         <div style="font-weight: bold; color: #1e1b4b; margin-bottom: 4px; font-size: 9.5px;">Examiner Feedback & Suggestions for Band 8.0+:</div>
                                         <div style="color: #334155; font-size: 9px; line-height: 1.45;">
