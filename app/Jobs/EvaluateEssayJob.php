@@ -5,7 +5,7 @@ namespace App\Jobs;
 use App\Models\AiUsageLog;
 use App\Models\AttemptAnswer;
 use App\Models\AttemptType;
-use App\Services\OpenAIService;
+use App\Services\AiProvider;
 use App\Support\AiUsage;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -86,10 +86,10 @@ class EvaluateEssayJob implements ShouldQueue
                 return;
             }
 
-            $openAIService = app(OpenAIService::class);
+            $ai = AiProvider::text();
             $resultJson = app(AiUsage::class)->during(
                 $this->usageContext($answer),
-                fn () => $openAIService->evaluateEssay($task, $question, $essay),
+                fn () => $ai->evaluateEssay($task, $question, $essay),
             );
 
             $data = json_decode((string) $resultJson, true);

@@ -40,7 +40,10 @@ class OpenAIService
         );
     }
 
-    public function evaluateEssay(string $taskPrompt, string $questionText, string $essayText): string
+    /**
+     * Examiner instructions for one Writing answer (shared with ClaudeService).
+     */
+    public static function essayPrompt(string $taskPrompt, string $questionText, string $essayText): string
     {
         $essayText = mb_substr($essayText, 0, 4000);
         $questionText = strip_tags($questionText);
@@ -66,21 +69,13 @@ Question: {$questionText}
 Essay: {$essayText}
 EOT;
 
-        $response = $this->client->chat()->create([
-            'model' => 'gpt-4o-mini',
-            'response_format' => ['type' => 'json_object'],
-            'messages' => [
-                ['role' => 'system', 'content' => 'You are an IELTS writing examiner. You must return your evaluation in the requested JSON structure.'],
-                ['role' => 'user', 'content' => $promptText],
-            ],
-            'max_tokens' => 1200,
-        ]);
-        $this->recordUsage($response, 'gpt-4o-mini');
-
-        return $response->choices[0]->message->content ?? '{"overall": 0, "feedback": "No response from AI"}';
+        return $promptText;
     }
 
-    public function parseTestDocument(string $rawText): array
+    /**
+     * Parser instructions for a raw test document (shared with ClaudeService).
+     */
+    public static function testDocumentPrompt(string $rawText): string
     {
         $rawText = mb_substr($rawText, 0, 15000);
 
@@ -139,6 +134,31 @@ Return a JSON object with a single key "sections" containing an array of section
 Raw Test Text:
 {$rawText}
 EOT;
+
+        return $promptText;
+    }
+
+    public function evaluateEssay(string $taskPrompt, string $questionText, string $essayText): string
+    {
+        $promptText = self::essayPrompt($taskPrompt, $questionText, $essayText);
+
+        $response = $this->client->chat()->create([
+            'model' => 'gpt-4o-mini',
+            'response_format' => ['type' => 'json_object'],
+            'messages' => [
+                ['role' => 'system', 'content' => 'You are an IELTS writing examiner. You must return your evaluation in the requested JSON structure.'],
+                ['role' => 'user', 'content' => $promptText],
+            ],
+            'max_tokens' => 1200,
+        ]);
+        $this->recordUsage($response, 'gpt-4o-mini');
+
+        return $response->choices[0]->message->content ?? '{"overall": 0, "feedback": "No response from AI"}';
+    }
+
+    public function parseTestDocument(string $rawText): array
+    {
+        $promptText = self::testDocumentPrompt($rawText);
 
         try {
             $response = $this->client->chat()->create([

@@ -59,9 +59,24 @@ return [
         // Optional thinking level for Gemini 3 models ("minimal", "low", "medium", "high"); empty = model default
         'import_thinking' => env('GEMINI_IMPORT_THINKING'),
     ],
+    'anthropic' => [
+        'key' => env('ANTHROPIC_API_KEY'),
+        // App\Services\ClaudeService: PDF import, Writing evaluation, test document parser
+        'model' => env('ANTHROPIC_MODEL', 'claude-sonnet-5-5'),
+        'timeout' => (float) env('ANTHROPIC_TIMEOUT', 600),
+        'import_max_tokens' => (int) env('ANTHROPIC_IMPORT_MAX_TOKENS', 64000),
+        // low | medium | high | xhigh | max ("" = model default)
+        'import_effort' => env('ANTHROPIC_IMPORT_EFFORT', 'medium'),
+        'essay_max_tokens' => (int) env('ANTHROPIC_ESSAY_MAX_TOKENS', 16000),
+        'essay_effort' => env('ANTHROPIC_ESSAY_EFFORT', 'medium'),
+    ],
+    'ai' => [
+        // Writing evaluation + test document parser: "claude" or "openai"
+        'provider' => env('AI_PROVIDER', env('ANTHROPIC_API_KEY') ? 'claude' : 'openai'),
+    ],
     'mock_import' => [
-        // "gemini" (PDF read directly) or "openai" (text extracted with smalot/pdfparser, then gpt-4o)
-        'provider' => env('MOCK_IMPORT_PROVIDER', env('GEMINI_API_KEY') ? 'gemini' : 'openai'),
+        // "claude" / "gemini" (PDF read directly) or "openai" (text extracted with smalot/pdfparser, then gpt-4o)
+        'provider' => env('MOCK_IMPORT_PROVIDER', env('ANTHROPIC_API_KEY') ? 'claude' : (env('GEMINI_API_KEY') ? 'gemini' : 'openai')),
         // Ghostscript renders a Writing Task 1 page when its chart is drawn as vectors (no embedded image).
         'ghostscript' => env('GHOSTSCRIPT_BINARY', 'gs'),
     ],

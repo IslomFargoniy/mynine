@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\ClaudeService;
 use App\Services\GeminiService;
 use App\Services\Import\MockTestPdfParser;
 use Illuminate\Console\Command;
@@ -17,13 +18,13 @@ class MockImportDry extends Command
         {module : Listening, Reading or Writing}
         {paper : Path of the question paper (.pdf, .docx or .txt)}
         {answers? : Path of the answer key}
-        {--provider= : gemini or openai (default: services.mock_import.provider)}
+        {--provider= : claude, gemini or openai (default: services.mock_import.provider)}
         {--json= : Also write the normalised result as JSON to this file}
         {--image-dir= : Writing: copy the extracted Task 1 picture into this directory}';
 
     protected $description = 'Parse a Listening / Reading / Writing paper with the AI importer without writing to the database';
 
-    public function handle(MockTestPdfParser $parser, GeminiService $gemini): int
+    public function handle(MockTestPdfParser $parser, GeminiService $gemini, ClaudeService $claude): int
     {
         $module = ucfirst(strtolower((string) $this->argument('module')));
         $paper = (string) $this->argument('paper');
@@ -37,8 +38,15 @@ class MockImportDry extends Command
             }
         }
 
-        $provider = $module === 'Writing' ? 'gemini' : ($this->option('provider') ?: MockTestPdfParser::provider());
-        $model = $provider === 'gemini' ? $gemini->model() : (string) config('services.openai.import_model');
+        $provider = $this->option('provider') ?: MockTestPdfParser::provider();
+        if ($module === 'Writing') {
+            $provider = MockTestPdfParser::writingProvider($provider);
+        }
+        $model = match ($provider) {
+            'claude' => $claude->model(),
+            'gemini' => $gemini->model(),
+            default => (string) config('services.openai.import_model'),
+        };
         $this->info("Parsing {$module} with {$provider} ({$model})…");
 
         $started = microtime(true);

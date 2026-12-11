@@ -21,7 +21,7 @@ use Throwable;
 /**
  * Mock Bank "Import from PDF" for ONE module (Listening, Reading or Writing) of a TestImport.
  *
- * The AI calls take minutes, so the job has its own long timeout. Provider: Gemini reading the PDFs
+ * The AI calls take minutes, so the job has its own long timeout. Provider: Claude or Gemini reading the PDFs
  * directly, or OpenAI on extracted text (MockTestPdfParser::provider()).
  * The queue connection's retry_after (DB_QUEUE_RETRY_AFTER) must be larger than $timeout, otherwise
  * the database queue hands the still-running job to a second attempt — see supervisor/README.md.
@@ -71,7 +71,7 @@ class ImportMockModuleJob implements ShouldQueue
         } catch (RateLimitException|AiRateLimitException $e) {
             if ($this->attempts() < $this->tries) {
                 // Wait for the per-minute token window to reset, then try this module again.
-                $provider = $e instanceof AiRateLimitException ? 'Gemini' : 'OpenAI';
+                $provider = $e instanceof AiRateLimitException ? ($e->provider === 'claude' ? 'Claude' : 'Gemini') : 'OpenAI';
                 TestImport::updateModule($import->id, $this->module, [
                     'status' => TestImport::QUEUED,
                     'message' => "{$provider} rate limit hit, retrying in a moment (".$this->attempts().'/'.($this->tries - 1).')…',
@@ -112,6 +112,13 @@ class ImportMockModuleJob implements ShouldQueue
      */
     public static function describe(?Throwable $e): string
     {
+        if ($e instanceof AiRateLimitException && $e->provider === 'claude') {
+            return $e->status === 429
+                ? 'Claude rejected the request (429): the rate limit or the spend limit of the API account was hit. '
+                    .'Check Usage / Billing at console.anthropic.com, then start the import again.'
+                : 'Claude is overloaded or unavailable ('.$e->status.'). Start the import again in a few minutes.';
+        }
+
         if ($e instanceof AiRateLimitException) {
             return $e->status === 429
                 ? 'Google Gemini rejected the request (429 RESOURCE_EXHAUSTED): the API quota or rate limit was hit. '

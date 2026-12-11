@@ -2,6 +2,7 @@
 
 namespace App\Services\Import;
 
+use App\Services\ClaudeService;
 use App\Services\GeminiService;
 use App\Services\OpenAIService;
 use InvalidArgumentException;
@@ -9,11 +10,11 @@ use RuntimeException;
 
 /**
  * A Listening / Reading paper (+ answer key) -> normalised parts via the AI.
- * A Writing paper (Task 1 + Task 2, no key) always goes to Gemini and its Task 1 picture is cut out of the
- * PDF (WritingPaperNormalizer).
+ * A Writing paper (Task 1 + Task 2, no key) goes to Claude (or Gemini) and its Task 1 picture is cut out of
+ * the PDF (WritingPaperNormalizer).
  *
- * Provider "gemini" (config services.mock_import.provider): the PDFs go to Gemini as files, so the
- * model sees the layout; .docx / .txt uploads are sent as extracted text. One call per module (a
+ * Provider "claude" or "gemini" (config services.mock_import.provider): the PDFs go to the model as
+ * documents, so it sees the layout; .docx / .txt uploads are sent as extracted text. One call per module (a
  * Reading paper whose answer is cut off is re-done passage by passage), then one follow-up call for
  * question numbers that are still missing.
  *
@@ -37,11 +38,22 @@ class MockTestPdfParser
         private readonly GeminiService $gemini,
         private readonly DocumentTextExtractor $extractor,
         private readonly WritingPaperNormalizer $writing,
+        private readonly ClaudeService $claude,
     ) {}
 
     public static function provider(): string
     {
-        return config('services.mock_import.provider') === 'gemini' ? 'gemini' : 'openai';
+        $provider = config('services.mock_import.provider');
+
+        return in_array($provider, ['claude', 'gemini'], true) ? $provider : 'openai';
+    }
+
+    /**
+     * The model that reads the PDFs itself: Claude or Gemini.
+     */
+    public function documentAi(?string $provider = null): ClaudeService|GeminiService
+    {
+        return ($provider ?? self::provider()) === 'claude' ? $this->claude : $this->gemini;
     }
 
     /**
@@ -54,27 +66,29 @@ class MockTestPdfParser
         $this->assertModule($module);
 
         if ($module === 'Writing') {
-            return $this->parseWriting($paperPath);
+            return $this->parseWriting($paperPath, $provider);
         }
 
-        if (($provider ?? self::provider()) !== 'gemini') {
+        $provider ??= self::provider();
+        if ($provider === 'openai') {
             $answers = $answersPath !== null ? $this->extractor->extract($answersPath) : '';
 
             return $this->parse($module, $this->extractor->extract($paperPath), $answers);
         }
 
-        $paper = $this->geminiDocument($paperPath);
-        $key = $answersPath !== null ? $this->geminiDocument($answersPath) : [];
+        $ai = $this->documentAi($provider);
+        $paper = $this->document($paperPath, $ai);
+        $key = $answersPath !== null ? $this->document($answersPath, $ai) : [];
 
         try {
-            $responses = [$this->gemini->parseMockModule($module, $paper, $key, "the whole {$module} paper")];
+            $responses = [$ai->parseMockModule($module, $paper, $key, "the whole {$module} paper")];
         } catch (AiOutputTruncatedException $e) {
             if ($module !== 'Reading') {
                 throw $e;
             }
             $responses = [];
             foreach ([1, 2, 3] as $n) {
-                $responses[] = $this->gemini->parseMockModule($module, $paper, $key, "Reading Passage {$n} only (return exactly one part named \"Passage {$n}\" with the paper's own question numbers, and answers only for those numbers)");
+                $responses[] = $ai->parseMockModule($module, $paper, $key, "Reading Passage {$n} only (return exactly one part named \"Passage {$n}\" with the paper's own question numbers, and answers only for those numbers)");
             }
         }
 
@@ -85,41 +99,59 @@ class MockTestPdfParser
             return $result;
         }
 
-        $extra = $this->gemini->parseMockModule($module, $paper, $key, "the whole {$module} paper", $missing);
+        $extra = $ai->parseMockModule($module, $paper, $key, "the whole {$module} paper", $missing);
         $merged = $this->mergeMissing($responses, $extra, $missing);
 
         return $this->normalizer->normalize($module, [$merged]);
     }
 
     /**
-     * Writing paper -> "Task 1" / "Task 2" parts (Gemini only: it reads the PDF layout and locates the picture).
+     * Writing paper -> "Task 1" / "Task 2" parts (Claude or Gemini: the model reads the PDF layout and locates the picture).
      *
      * @return array{parts: array<int, array<string, mixed>>, warnings: array<int, string>, questions: int, numbers: array<int, int>, tasks: array<int, array<string, mixed>>}
      */
-    public function parseWriting(string $paperPath): array
+    public function parseWriting(string $paperPath, ?string $provider = null): array
     {
-        if (! GeminiService::configured()) {
-            throw new RuntimeException('The Writing import needs Google Gemini: set GEMINI_API_KEY.');
-        }
-
-        $response = $this->gemini->parseWritingPaper($this->geminiDocument($paperPath));
+        $ai = $this->documentAi(self::writingProvider($provider));
+        $response = $ai->parseWritingPaper($this->document($paperPath, $ai));
         $isPdf = strtolower(pathinfo($paperPath, PATHINFO_EXTENSION)) === 'pdf';
 
         return $this->writing->normalize($response, $isPdf ? $paperPath : null);
     }
 
     /**
-     * Gemini request parts for one uploaded file: PDFs as files, other documents as extracted text.
+     * Provider of a Writing paper (it needs a model that reads the PDF): the configured one when it is
+     * Claude or Gemini, else whichever of the two has a key.
+     */
+    public static function writingProvider(?string $provider = null): string
+    {
+        $provider ??= self::provider();
+        if ($provider === 'claude' || $provider === 'gemini') {
+            return $provider;
+        }
+        if (ClaudeService::configured()) {
+            return 'claude';
+        }
+        if (GeminiService::configured()) {
+            return 'gemini';
+        }
+
+        throw new RuntimeException('The Writing import needs Claude or Google Gemini: set ANTHROPIC_API_KEY (or GEMINI_API_KEY).');
+    }
+
+    /**
+     * Request parts for one uploaded file: PDFs as documents, other files as extracted text.
      *
      * @return array<int, array<string, mixed>>
      */
-    public function geminiDocument(string $path): array
+    public function document(string $path, ClaudeService|GeminiService|null $ai = null): array
     {
+        $ai ??= $this->documentAi();
         if (strtolower(pathinfo($path, PATHINFO_EXTENSION)) === 'pdf') {
-            return [$this->gemini->filePart($path, 'application/pdf')];
+            return [$ai->filePart($path, 'application/pdf')];
         }
 
-        return [['text' => $this->extractor->extract($path)]];
+        return [$ai->textPart($this->extractor->extract($path))];
     }
 
     /**
@@ -247,7 +279,7 @@ class MockTestPdfParser
     {
         $this->assertModule($module);
         if ($module === 'Writing') {
-            throw new InvalidArgumentException('Writing papers are parsed with parseFiles() (Gemini).');
+            throw new InvalidArgumentException('Writing papers are parsed with parseFiles() (Claude or Gemini).');
         }
 
         $responses = [];

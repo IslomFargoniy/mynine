@@ -8,7 +8,7 @@ use App\Models\Part;
 use App\Models\Question;
 use App\Models\QuestionType;
 use App\Models\Section;
-use App\Services\OpenAIService;
+use App\Services\AiProvider;
 use App\Support\AiUsage;
 use App\Support\UserFacingError;
 use Illuminate\Http\Request;
@@ -17,13 +17,6 @@ use Illuminate\Validation\ValidationException;
 
 class TestImportController extends Controller
 {
-    protected $openAIService;
-
-    public function __construct(OpenAIService $openAIService)
-    {
-        $this->openAIService = $openAIService;
-    }
-
     public function importAI(Request $request, Part $part)
     {
         $this->authorize('update', $part);
@@ -65,7 +58,7 @@ class TestImportController extends Controller
                 'owner_id' => $part->test_type?->test?->owner_id,
                 'user_id' => $request->user()?->id,
                 'purpose' => AiUsageLog::PURPOSE_OTHER,
-            ], fn () => $this->openAIService->parseTestDocument($text));
+            ], fn () => AiProvider::text()->parseTestDocument($text));
 
             if (isset($parsedData['error'])) {
                 throw new \Exception($parsedData['error']);
