@@ -52,11 +52,13 @@ class MockBankController extends Controller
             ->orderByDesc('id')
             ->get(['id', 'folder_id', 'name', 'audio_path', 'bank_status', 'created_at']);
 
-        $allModules = $tests->mapWithKeys(fn (Test $test) => [$test->id => $this->bank->testModules($test)]);
-        $uses = $this->bank->usageCounts($allModules->flatten(1)->pluck('id')->all());
+        $allModules = $this->bank->testModulesFor($tests->pluck('id')->all());
+        $moduleIds = $allModules->flatten(1)->pluck('id')->all();
+        $uses = $this->bank->usageCounts($moduleIds);
+        $usage = $this->bank->usageDates($moduleIds);
 
-        $rows = $tests->map(function (Test $test) use ($allModules, $uses) {
-            $modules = $allModules[$test->id]->map(function ($tt) use ($uses) {
+        $rows = $tests->map(function (Test $test) use ($allModules, $uses, $usage) {
+            $modules = $allModules[$test->id]->map(function ($tt) use ($uses, $usage) {
                 $issues = $tt->parts_count > 0 ? $this->bank->moduleIssues($tt) : ['no_parts'];
 
                 return [
@@ -68,7 +70,7 @@ class MockBankController extends Controller
                     'ready' => $issues === [],
                     'uses' => $uses[$tt->id] ?? 0,
                     'last_used_at' => $tt->last_used_at?->toIso8601String(),
-                    'recently_used' => $this->bank->isRecentlyUsed($tt),
+                    'recently_used' => $this->bank->isRecentlyUsed($tt, usage: $usage),
                 ];
             })->values();
 

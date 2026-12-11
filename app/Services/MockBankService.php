@@ -168,6 +168,26 @@ class MockBankService
     }
 
     /**
+     * testModules() of many tests in one query, keyed by test id (every test gets a collection, maybe empty).
+     *
+     * @param  array<int, int>  $testIds
+     * @return \Illuminate\Support\Collection<int, Collection<int, TestType>>
+     */
+    public function testModulesFor(array $testIds): \Illuminate\Support\Collection
+    {
+        $modules = TestType::query()
+            ->with('type')
+            ->whereIn('test_id', $testIds)
+            ->whereHas('type', fn ($q) => $q->whereIn('name', self::MODULE_TYPES))
+            ->withCount(['parts' => fn ($q) => $q->withoutEagerLoads()])
+            ->orderBy('type_id')
+            ->get()
+            ->groupBy('test_id');
+
+        return collect($testIds)->mapWithKeys(fn ($id) => [$id => ($modules[$id] ?? new Collection)->values()]);
+    }
+
+    /**
      * The module the content editor opens first: Listening, then Reading, then Writing, then any other module.
      */
     public function firstModule(Test $test): ?TestType
