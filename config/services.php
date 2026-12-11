@@ -74,6 +74,13 @@ return [
         // Writing evaluation + test document parser: "claude" or "openai"
         'provider' => env('AI_PROVIDER', env('ANTHROPIC_API_KEY') ? 'claude' : 'openai'),
     ],
+    'health' => [
+        // health:check (hourly) mails the SuperAdmin when the server PHP tuning was reset; "" = skip the check
+        'fpm_pool_file' => env('HEALTH_FPM_POOL_FILE', '/opt/php83/etc/php-fpm.d/mynine.uz.conf'),
+        'min_fpm_children' => (int) env('HEALTH_MIN_FPM_CHILDREN', 6),
+        'opcache_ini' => env('HEALTH_OPCACHE_INI', '/opt/php83/conf.d/opcache.ini'),
+        'min_opcache_mb' => (int) env('HEALTH_MIN_OPCACHE_MB', 256),
+    ],
     'mock_import' => [
         // "claude" / "gemini" (PDF read directly) or "openai" (text extracted with smalot/pdfparser, then gpt-4o)
         'provider' => env('MOCK_IMPORT_PROVIDER', env('ANTHROPIC_API_KEY') ? 'claude' : (env('GEMINI_API_KEY') ? 'gemini' : 'openai')),

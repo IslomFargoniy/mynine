@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('attempts:close-old')->hourly();
+Schedule::command('health:check')->hourly()->withoutOverlapping();

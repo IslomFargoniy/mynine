@@ -15,6 +15,7 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response as Psr7Response;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Server-sent events of one streamed Messages response whose text is $text.
@@ -251,3 +252,15 @@ test('the default providers switch to Claude only when its key is set', function
         putenv('ANTHROPIC_API_KEY');
     }
 })->skip(fn () => getenv('MOCK_IMPORT_PROVIDER') !== false || getenv('AI_PROVIDER') !== false, 'provider overridden in the environment');
+
+test('an empty Claude balance is remembered for the health check and cleared by the next success', function () {
+    $low = new Psr7Response(400, ['Content-Type' => 'application/json'], json_encode(['type' => 'error', 'error' => ['type' => 'invalid_request_error', 'message' => 'Your credit balance is too low to access the Anthropic API.']]));
+
+    claudeWith([$low]);
+    expect(fn () => app(ClaudeService::class)->importJson([['type' => 'text', 'text' => 'x']], ['type' => 'object']))->toThrow(RuntimeException::class);
+    expect(Cache::get(ClaudeService::BILLING_ERROR_KEY))->toContain('credit balance');
+
+    claudeWith([claudeStream('{}')]);
+    app(ClaudeService::class)->importJson([['type' => 'text', 'text' => 'x']], ['type' => 'object']);
+    expect(Cache::has(ClaudeService::BILLING_ERROR_KEY))->toBeFalse();
+});

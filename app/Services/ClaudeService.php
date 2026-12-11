@@ -13,6 +13,7 @@ use App\Services\Import\AiOutputTruncatedException;
 use App\Services\Import\AiRateLimitException;
 use App\Services\Import\ImportPrompts;
 use App\Support\AiUsage;
+use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 
 /**
@@ -32,6 +33,9 @@ class ClaudeService
 
     /** Server-side fallback when the model declines a request (another Claude model answers instead). */
     public const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
+
+    /** Cache key set while the account has no credit (read by the hourly health:check, which mails the owner). */
+    public const BILLING_ERROR_KEY = 'claude:billing-error';
 
     private ?Client $client = null;
 
@@ -280,10 +284,15 @@ class ClaudeService
         } catch (InternalServerException $e) {
             throw new AiRateLimitException('Claude is overloaded or unavailable: '.mb_substr($e->getMessage(), 0, 300), 'claude', 529);
         } catch (APIStatusException $e) {
+            if ($e->status === 402 || preg_match('/credit balance|billing|spend limit/i', $e->getMessage())) {
+                Cache::put(self::BILLING_ERROR_KEY, mb_substr($e->getMessage(), 0, 300), now()->addDay());
+            }
             throw new RuntimeException('Claude API error: '.mb_substr($e->getMessage(), 0, 300), 0, $e);
         } catch (APIConnectionException $e) {
             throw new RuntimeException('Could not reach Claude: '.$e->getMessage(), 0, $e);
         }
+
+        Cache::forget(self::BILLING_ERROR_KEY);
 
         app(AiUsage::class)->record(
             'claude',
