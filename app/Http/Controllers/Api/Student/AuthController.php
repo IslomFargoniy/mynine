@@ -9,6 +9,7 @@ use App\Services\Student\AppLoginCodes;
 use App\Services\Student\GoogleWebSignIn;
 use App\Services\Student\SocialTokenVerifier;
 use App\Services\Student\StudentAccounts;
+use App\Services\Users\AccountDeleter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -137,11 +138,13 @@ class AuthController extends Controller
      * DELETE /student/me — delete the account (App Store 5.1.1(v), Google Play). Same as the website's
      * Settings → Delete account.
      */
-    public function destroy(Request $request): JsonResponse
+    public function destroy(Request $request, AccountDeleter $deleter): JsonResponse
     {
         $user = $request->user();
-        $user->tokens()->delete();
-        $user->delete();
+        if (! $deleter->canDelete($user)) {
+            return response()->json(['message' => __('staff_cannot_delete_account'), 'error' => 'staff_account'], 403);
+        }
+        $deleter->delete($user);
 
         return response()->json(['status' => 'deleted']);
     }

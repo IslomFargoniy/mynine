@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
 use App\Models\User\User;
 use App\Services\Telegram\TelegramLoginVerifier;
+use App\Services\Users\AccountDeleter;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -74,7 +75,7 @@ class ProfileController extends Controller
     /**
      * Delete the user's account.
      */
-    public function destroy(Request $request): RedirectResponse
+    public function destroy(Request $request, AccountDeleter $deleter): RedirectResponse
     {
         $request->validate([
             'password' => ['required', 'current_password'],
@@ -82,13 +83,13 @@ class ProfileController extends Controller
 
         $user = $request->user();
 
-        if ($user->isStaff()) {
+        if (! $deleter->canDelete($user)) {
             return back()->with('error', __('staff_cannot_delete_account'));
         }
 
         Auth::logout();
 
-        $user->delete();
+        $deleter->delete($user);
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

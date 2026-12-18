@@ -8,6 +8,7 @@ use App\Models\Test as ExamTest;
 use App\Models\TestType;
 use App\Models\User\User;
 use App\Services\Student\AppLoginCodes;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 
@@ -217,6 +218,32 @@ test('deleting the account removes the user and its tokens', function () {
     studentApi('DELETE', 'me', [], $this->token)->assertOk();
     expect(User::find($this->student->id))->toBeNull();
     studentApi('GET', 'me', [], $this->token)->assertUnauthorized();
+});
+
+test('deleting the account also removes the student\'s attempts and answers', function () {
+    $attempt = studentApi('POST', 'attempts', ['test_id' => $this->test->id], $this->token)->assertCreated()->json('attempt');
+    $listeningTypeId = $attempt['modules'][0]['type_id'];
+    studentApi('POST', "attempts/{$attempt['id']}/modules/{$listeningTypeId}/start", [], $this->token)->assertOk();
+    studentApi('POST', "attempts/{$attempt['id']}/answers", ['answers' => [[
+        'client_uuid' => 'd1', 'part_id' => $this->listeningPart->id, 'question_id' => $this->mcQuestion->id,
+        'option_ids' => [$this->right->id], 'changed_at' => now()->toIso8601String(), 'seq' => 1,
+    ]]], $this->token)->assertOk();
+    expect(DB::table('attempt_answer_options')->count())->toBeGreaterThan(0);
+
+    studentApi('DELETE', 'me', [], $this->token)->assertOk();
+
+    expect(User::find($this->student->id))->toBeNull()
+        ->and(DB::table('attempts')->where('user_id', $this->student->id)->count())->toBe(0)
+        ->and(DB::table('attempt_parts')->where('attempt_id', $attempt['id'])->count())->toBe(0)
+        ->and(DB::table('attempt_types')->where('attempt_id', $attempt['id'])->count())->toBe(0)
+        ->and(DB::table('attempt_answers')->count())->toBe(0)
+        ->and(DB::table('attempt_answer_options')->count())->toBe(0);
+});
+
+test('staff accounts cannot delete themselves from the app', function () {
+    $admin = makeUser('Admin');
+    studentApi('DELETE', 'me', [], studentToken($admin))->assertForbidden()->assertJsonPath('error', 'staff_account');
+    expect(User::find($admin->id))->not->toBeNull();
 });
 
 test('the version endpoint is public', function () {
