@@ -178,13 +178,12 @@ class AuthController extends Controller
 
     private function issue(Request $request, User $user): JsonResponse
     {
-        if ($user->isStaff()) {
-            throw new ApiException(403, 'staff_account', 'Staff accounts use the mynine.uz website.');
-        }
         if ($user->isSuspended()) {
             throw new ApiException(403, 'account_suspended', 'This account is suspended.');
         }
-        if (! $user->hasAnyRole(['Student'])) {
+        // Staff (center Admins, Reception, the SuperAdmin) may practise in the app too; they keep their
+        // own roles and are not made Students.
+        if (! $user->isStaff() && ! $user->isSuperAdmin() && ! $user->hasAnyRole(['Student'])) {
             $user->assignRole('Student');
         }
 

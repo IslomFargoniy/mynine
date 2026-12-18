@@ -68,7 +68,7 @@ test('a new Google account becomes a student', function () {
     expect(User::where('email', 'new.person@example.com')->first()->hasRole('Student'))->toBeTrue();
 });
 
-test('the browser sign-in needs the app state, and a staff account cannot use the app', function () {
+test('the browser sign-in needs the app state, and a staff account can use the app', function () {
     seedRoles();
     $this->get('/app/google')->assertStatus(400);
     $this->get('/app/google?state=bad')->assertStatus(400);
@@ -78,6 +78,6 @@ test('the browser sign-in needs the app state, and a staff account cannot use th
     $this->get('/app/google?state=abcdefghijklmnop1234');
     $query = appReturnUrl($this->get('/app/google/callback?code=x'));
 
-    $this->postJson('/api/v1/student/auth/google/exchange', ['token' => $query['token']])
-        ->assertStatus(403)->assertJsonPath('code', 'staff_account');
+    $this->postJson('/api/v1/student/auth/google/exchange', ['token' => $query['token']])->assertOk();
+    expect($admin->fresh()->hasRole('Student'))->toBeFalse();
 });

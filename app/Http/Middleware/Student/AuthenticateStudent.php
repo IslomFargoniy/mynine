@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Mobile student API: a Sanctum token with the "student" ability issued to a Student user.
- * Staff (center Admins, Reception, the SuperAdmin) use the website; suspended users are signed out.
+ * Mobile student API: a Sanctum token with the "student" ability. Staff (center Admins, Reception,
+ * the SuperAdmin) may use the app too; suspended users are signed out.
  */
 class AuthenticateStudent
 {
@@ -21,10 +21,6 @@ class AuthenticateStudent
 
         if (! $user instanceof User || ! $user->tokenCan('student')) {
             throw ApiException::unauthenticated();
-        }
-
-        if ($user->isStaff()) {
-            throw new ApiException(403, 'staff_account', 'Staff accounts use the mynine.uz website.');
         }
 
         if ($user->isSuspended()) {

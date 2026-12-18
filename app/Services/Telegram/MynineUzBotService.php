@@ -540,12 +540,6 @@ class MynineUzBotService
             $user->assignRole('Student');
         }
 
-        if ($user->isStaff()) {
-            $this->sendSafeMessage($chatId, 'Bu akkaunt xodim akkaunti. Xodimlar mynine.uz saytidan foydalanadi.');
-
-            return;
-        }
-
         $code = app(AppLoginCodes::class)->issue($user);
         $minutes = intdiv(AppLoginCodes::TTL_SECONDS, 60);
 

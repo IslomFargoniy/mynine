@@ -78,14 +78,16 @@ test('password sign-in works with email or username and rejects wrong passwords'
         ->assertJsonPath('code', 'invalid_credentials');
 });
 
-test('staff accounts cannot sign in to the app and their tokens are refused', function () {
+test('staff accounts can sign in to the app and keep their roles', function () {
     $reception = makeUser('Reception');
     $reception->forceFill(['password' => 'secret-pass'])->save();
 
-    studentApi('POST', 'auth/password', ['login' => $reception->email, 'password' => 'secret-pass'])->assertForbidden()
-        ->assertJsonPath('code', 'staff_account');
-    studentApi('GET', 'me', [], studentToken($reception))->assertForbidden();
-    studentApi('POST', 'auth/telegram', ['code' => app(AppLoginCodes::class)->issue($this->owner)])->assertForbidden();
+    studentApi('POST', 'auth/password', ['login' => $reception->email, 'password' => 'secret-pass'])->assertOk();
+    studentApi('GET', 'me', [], studentToken($reception))->assertOk();
+    studentApi('POST', 'auth/telegram', ['code' => app(AppLoginCodes::class)->issue($this->owner)])->assertOk();
+
+    expect($reception->fresh()->hasRole('Student'))->toBeFalse()
+        ->and($this->owner->fresh()->hasRole('Student'))->toBeFalse();
 });
 
 test('tokens without the student ability (e.g. desktop exam tokens) are refused', function () {

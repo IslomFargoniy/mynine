@@ -36,7 +36,7 @@ test('the app deep link sends a sign-in code that works once', function () {
         ->and(app(AppLoginCodes::class)->consume($m[1]))->toBeNull();
 });
 
-test('no code in group chats or for staff accounts', function () {
+test('no code in group chats; staff accounts get one too', function () {
     seedRoles();
     $sent = [];
     appCodeBot($sent)->handleCommand(['message' => ['chat' => ['id' => -5, 'type' => 'group']]], '/code', -5);
@@ -45,5 +45,5 @@ test('no code in group chats or for staff accounts', function () {
     $staff = makeUser('Reception');
     $staff->forceFill(['telegram_id' => 777002])->save();
     appCodeBot($sent)->handleCommand(['message' => ['chat' => ['id' => 777002, 'type' => 'private']]], '/code', 777002);
-    expect($sent[0][1]['text'])->toContain('xodim');
+    expect($sent[0][1]['text'])->toContain('kirish kodi');
 });
