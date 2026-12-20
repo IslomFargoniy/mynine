@@ -2,47 +2,32 @@ import SwiftUI
 
 struct ResultView: View {
     let attemptId: Int
-    @Environment(\.dismiss) private var dismiss
     @State private var result: ResultResponse?
     @State private var error: String?
     @State private var selected: String?
 
     var body: some View {
-        ZStack {
-            GlassBackground(variant: 2)
-            ScrollView {
+        ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 12) {
-                        Button { dismiss() } label: {
-                            Image(systemName: "arrow.left").font(.system(size: 17, weight: .semibold)).foregroundStyle(Mn.ink2).frame(width: 44, height: 44).glass(radius: 22)
-                        }
-                        VStack(alignment: .leading) {
-                            Text(result?.attempt.test.name ?? tr("result")).font(.system(size: 17, weight: .bold)).foregroundStyle(Mn.ink)
-                            if let a = result?.attempt { Text(Fmt.shortDate(a.finishedAt ?? a.startedAt)).font(.system(size: 13)).foregroundStyle(Mn.subtle) }
-                        }
-                    }
+                    if let a = result?.attempt { Text(Fmt.shortDate(a.finishedAt ?? a.startedAt)).font(.subheadline).foregroundStyle(.secondary) }
                     if let error { ErrorCard(message: error) { Task { await load() } } }
                     if result == nil && error == nil { ProgressView().frame(maxWidth: .infinity).padding(40) }
                     if let r = result {
                         summary(r)
                         if r.modules.count > 1 {
-                            HStack(spacing: 8) {
-                                ForEach(r.modules) { m in
-                                    let on = m.type == (selected ?? r.modules.first?.type)
-                                    Button { selected = m.type } label: {
-                                        Text(m.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(on ? .white : Mn.ink2)
-                                            .padding(.horizontal, 16).padding(.vertical, 9).background(on ? Mn.accent : Mn.raised, in: Capsule())
-                                    }
-                                }
+                            Picker(tr("modules"), selection: Binding(get: { selected ?? r.modules.first?.type ?? "" }, set: { selected = $0 })) {
+                                ForEach(r.modules) { m in Text(m.title).tag(m.type) }
                             }
+                            .pickerStyle(.segmented)
                         }
                         if let m = r.modules.first(where: { $0.type == (selected ?? r.modules.first?.type) }) { moduleReview(m) }
                     }
                 }
                 .padding(.horizontal, 20).padding(.vertical, 12)
-            }
         }
-        .toolbar(.hidden, for: .navigationBar)
+        .background { GlassBackground(variant: 2) }
+        .navigationTitle(result?.attempt.test.name ?? tr("result"))
+        .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .task(id: result?.bands.writingPending == true) {
             // Writing is scored by AI in the background: refresh until the band arrives.

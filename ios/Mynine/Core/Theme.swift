@@ -99,6 +99,7 @@ extension View {
     func glass(radius: CGFloat = 24, strong: Bool = false) -> some View { modifier(Glass(radius: radius, strong: strong)) }
 }
 
+/// The main action: the system prominent button (Liquid Glass on iOS 26+).
 struct PrimaryButton: View {
     let title: String
     var loading = false
@@ -108,17 +109,18 @@ struct PrimaryButton: View {
     var body: some View {
         Button(action: action) {
             ZStack {
-                if loading { ProgressView().tint(.white) } else { Text(title).font(.system(size: 16, weight: .bold)) }
+                if loading { ProgressView() } else { Text(title).fontWeight(.semibold) }
             }
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .foregroundStyle(.white)
-            .background(enabled ? Mn.accent : Color.gray.opacity(0.35), in: Capsule())
-            .shadow(color: enabled ? Mn.accent.opacity(0.35) : .clear, radius: 12, y: 8)
+            .frame(maxWidth: .infinity, minHeight: 36)
         }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
         .disabled(!enabled || loading)
     }
 }
 
+/// A second choice next to the main one: the system bordered button.
 struct SecondaryButton: View {
     let title: String
     var systemImage: String?
@@ -131,15 +133,15 @@ struct SecondaryButton: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 if let image { Image(image).resizable().scaledToFit().frame(width: 20, height: 20) } else if let systemImage { Image(systemName: systemImage) }
-                Text(title).font(.system(size: 15, weight: .semibold))
+                Text(title).fontWeight(.semibold)
             }
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .foregroundStyle(Mn.ink)
-            .background(Mn.surface, in: Capsule())
-            .overlay(Capsule().stroke(Mn.line))
+            .frame(maxWidth: .infinity, minHeight: 36)
         }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+        .tint(Mn.ink)
         .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.6)
     }
 }
 
@@ -171,13 +173,6 @@ struct ErrorCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
         .glass()
-    }
-}
-
-struct ScreenTitle: View {
-    let text: String
-    var body: some View {
-        Text(text).font(.system(size: 30, weight: .heavy)).foregroundStyle(Mn.ink).tracking(-0.6)
     }
 }
 

@@ -14,83 +14,39 @@ enum Tab: Int, CaseIterable {
         }
     }
     var icon: String { ["house", "headphones", "book", "pencil", "clock"][rawValue] }
-    var selectedIcon: String { ["house.fill", "headphones", "book.fill", "pencil", "clock.fill"][rawValue] }
     var module: String? { [nil, "listening", "reading", "writing", nil][rawValue] }
 }
 
-/// Screens of the home tab without a tab of their own: Home stays lit and back returns home.
-enum HomeChild: String { case profile, fullTests }
-
 struct MainView: View {
-    #if DEBUG
-    /// Simulator checks: `-e2eTab 1` opens Listening, `-e2eChild profile|fullTests` a home screen.
-    @State private var tab: Tab = Tab(rawValue: UserDefaults.standard.integer(forKey: "e2eTab")) ?? .home
-    @State private var child: HomeChild? = HomeChild(rawValue: UserDefaults.standard.string(forKey: "e2eChild") ?? "")
-    #else
-    @State private var tab: Tab = .home
-    @State private var child: HomeChild?
-    #endif
+    @EnvironmentObject private var router: Router
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            GlassBackground(variant: tab.rawValue)
-            Group {
-                switch (child, tab) {
-                case (.profile?, _): ProfileView(openHistory: { child = nil; tab = .attempts }, onBack: { child = nil })
-                case (.fullTests?, _): TestsView(title: tr("full_tests"), module: nil, full: true, onBack: { child = nil })
-                case (nil, .home): HomeView(
-                    openSkill: { m in tab = Tab.allCases.first { $0.module == m } ?? .home },
-                    openFullTests: { child = .fullTests },
-                    openProfile: { child = .profile }
-                )
-                case (nil, .attempts): HistoryView()
-                case (nil, let t): TestsView(title: t.title, module: t.module, full: false).id(t)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            TabBar(current: child != nil ? .home : tab) { child = nil; tab = $0 }
-        }
-        .toolbar(.hidden, for: .navigationBar)
-    }
-}
-
-/// Space the floating tab bar covers.
-let tabBarSpace: CGFloat = 96
-
-/// Floating tab bar (same design as the MultiTest app): a card with a pill that slides to the chosen tab.
-struct TabBar: View {
-    let current: Tab
-    let select: (Tab) -> Void
-    @Namespace private var pill
-
-    var body: some View {
-        HStack(spacing: 0) {
+        TabView(selection: $router.tab) {
             ForEach(Tab.allCases, id: \.self) { t in
-                let on = t == current
-                Button { if !on { select(t) } } label: {
-                    VStack(spacing: 2) {
-                        Image(systemName: on ? t.selectedIcon : t.icon).font(.system(size: 21, weight: .semibold)).frame(height: 26)
-                        Text(t.title).font(.system(size: 10, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
-                    }
-                    .foregroundStyle(on ? Mn.accent : Mn.subtle)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background {
-                        if on { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Mn.accentSoft).matchedGeometryEffect(id: "pill", in: pill) }
-                    }
-                    .contentShape(Rectangle())
+                NavigationStack(path: router.path(t)) {
+                    root(t)
+                        .navigationDestination(for: Route.self) { route in
+                            switch route {
+                            case .test(let id, let skill): TestDetailView(testId: id, skill: skill)
+                            case .result(let id): ResultView(attemptId: id)
+                            case .profile: ProfileView()
+                            case .fullTests: TestsView(title: tr("full_tests"), module: nil, full: true)
+                            }
+                        }
                 }
-                .buttonStyle(.plain)
+                .tabItem { Label(t.title, systemImage: t.icon) }
+                .tag(t)
             }
         }
-        .padding(4)
-        .frame(height: 62)
-        .background(Mn.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Mn.line))
-        .shadow(color: .black.opacity(0.12), radius: 14, y: 6)
-        .padding(.horizontal, 12)
-        .padding(.bottom, 4)
-        .animation(.spring(response: 0.35, dampingFraction: 0.72), value: current)
+    }
+
+    @ViewBuilder
+    private func root(_ t: Tab) -> some View {
+        switch t {
+        case .home: HomeView()
+        case .attempts: HistoryView()
+        default: TestsView(title: t.title, module: t.module, full: false)
+        }
     }
 }
 
@@ -100,8 +56,8 @@ struct AttemptRow: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(item.test.name ?? "Test").font(.system(size: 15, weight: .bold)).foregroundStyle(Mn.ink).lineLimit(1)
-                Text("\(modules) · \(Fmt.shortDate(item.startedAt))").font(.system(size: 13)).foregroundStyle(Mn.subtle)
+                Text(item.test.name ?? "Test").font(.headline).lineLimit(1)
+                Text("\(modules) · \(Fmt.shortDate(item.startedAt))").font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer()
             if item.status == "completed" {
@@ -111,8 +67,7 @@ struct AttemptRow: View {
                 Pill(text: tr("in_progress"), bg: Mn.accentSoft, fg: Mn.accentDark)
             }
         }
-        .padding(16)
-        .glass(radius: 22)
+        .padding(.vertical, 4)
     }
 
     private var modules: String {
@@ -123,9 +78,6 @@ struct AttemptRow: View {
 }
 
 struct HomeView: View {
-    let openSkill: (String) -> Void
-    let openFullTests: () -> Void
-    let openProfile: () -> Void
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var router: Router
     @State private var attempts: [AttemptSummary]?
@@ -135,20 +87,13 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(greeting).font(.system(size: 14, weight: .medium)).foregroundStyle(Mn.subtle)
-                        Text(session.user?.name.split(separator: " ").first.map(String.init) ?? tr("student")).font(.system(size: 26, weight: .heavy)).foregroundStyle(Mn.ink)
-                    }
-                    Spacer()
-                    Button(action: openProfile) { Avatar(name: session.user?.name ?? "") }
-                }
-                .padding(.top, 12)
+                // The name is the screen title; the greeting (written to go before it) sits under it without the comma.
+                Text(greeting.trimmingCharacters(in: CharacterSet(charactersIn: ", "))).font(.subheadline).foregroundStyle(.secondary)
 
                 if let error { ErrorCard(message: error) { Task { await load() } } }
 
                 if let done = attempts?.first(where: { $0.status == "completed" }) {
-                    Button { router.open(.result(done.id)) } label: { bandCard(done) }.buttonStyle(.plain)
+                    NavigationLink(value: Route.result(done.id)) { bandCard(done) }.buttonStyle(.plain)
                 } else {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(tr("first_test_title")).font(.system(size: 18, weight: .bold)).foregroundStyle(Mn.ink)
@@ -161,20 +106,20 @@ struct HomeView: View {
                     Button { router.openExam(running.id) } label: { continueCard(running) }.buttonStyle(.plain)
                 }
 
-                Text(tr("modules")).font(.system(size: 17, weight: .bold)).foregroundStyle(Mn.ink)
+                Text(tr("modules")).font(.title3.bold())
                 HStack(spacing: 10) {
-                    moduleTile("Listening", icon: "headphones", tint: Mn.listeningTint, bg: Color(hex: 0x38BDF8, alpha: 0.18)) { openSkill("listening") }
-                    moduleTile("Reading", icon: "book", tint: Mn.accentDark, bg: Mn.accentSoft) { openSkill("reading") }
-                    moduleTile("Writing", icon: "pencil", tint: Mn.writingTint, bg: Color(hex: 0xEC4899, alpha: 0.16)) { openSkill("writing") }
+                    moduleTile("Listening", icon: "headphones", tint: Mn.listeningTint, bg: Color(hex: 0x38BDF8, alpha: 0.18)) { router.show(.listening) }
+                    moduleTile("Reading", icon: "book", tint: Mn.accentDark, bg: Mn.accentSoft) { router.show(.reading) }
+                    moduleTile("Writing", icon: "pencil", tint: Mn.writingTint, bg: Color(hex: 0xEC4899, alpha: 0.16)) { router.show(.writing) }
                 }
 
                 HStack {
-                    Text(tr("full_tests")).font(.system(size: 17, weight: .bold)).foregroundStyle(Mn.ink)
+                    Text(tr("full_tests")).font(.title3.bold())
                     Spacer()
-                    Button(tr("all")) { openFullTests() }.font(.system(size: 14, weight: .semibold)).foregroundStyle(Mn.accent)
+                    NavigationLink(tr("all"), value: Route.fullTests)
                 }
                 ForEach(tests) { t in
-                    Button { router.open(.test(t.id)) } label: {
+                    NavigationLink(value: Route.test(t.id)) {
                         HStack {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(t.name).font(.system(size: 15, weight: .bold)).foregroundStyle(Mn.ink)
@@ -190,7 +135,17 @@ struct HomeView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.bottom, tabBarSpace)
+            .padding(.bottom, 20)
+        }
+        .background { GlassBackground(variant: 0) }
+        .navigationTitle(session.user?.name.split(separator: " ").first.map(String.init) ?? tr("student"))
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink(value: Route.profile) {
+                    Image(systemName: "person.crop.circle")
+                }
+                .accessibilityLabel(tr("profile"))
+            }
         }
         .refreshable { await load() }
         .task { await load() }
@@ -275,32 +230,30 @@ struct HistoryView: View {
     @State private var error: String?
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 10) {
-                ScreenTitle(text: tr("attempts")).padding(.top, 12).padding(.bottom, 8)
-                if let error { ErrorCard(message: error) { Task { await load(1) } } }
-                if items == nil && error == nil { ProgressView().frame(maxWidth: .infinity).padding(40) }
-                if let items, items.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(tr("no_attempts")).font(.system(size: 16, weight: .bold)).foregroundStyle(Mn.ink)
-                        Text(tr("no_attempts_text")).font(.system(size: 14)).foregroundStyle(Mn.muted)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(18).glass()
-                }
-                ForEach(items ?? []) { a in
-                    Button {
-                        if a.status == "completed" { router.open(.result(a.id)) } else { router.openExam(a.id) }
-                    } label: { AttemptRow(item: a) }
-                    .buttonStyle(.plain)
-                }
-                if items != nil && page < lastPage {
-                    Button(tr("load_more")) { Task { await load(page + 1) } }
-                        .font(.system(size: 15, weight: .semibold)).foregroundStyle(Mn.accent).frame(maxWidth: .infinity).padding(14)
+        List {
+            if let error {
+                Section { ErrorCard(message: error) { Task { await load(1) } } }
+            }
+            ForEach(items ?? []) { a in
+                if a.status == "completed" {
+                    NavigationLink(value: Route.result(a.id)) { AttemptRow(item: a) }
+                } else {
+                    Button { router.openExam(a.id) } label: { AttemptRow(item: a) }.tint(.primary)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, tabBarSpace)
+            if items != nil && page < lastPage {
+                Button(tr("load_more")) { Task { await load(page + 1) } }
+                    .frame(maxWidth: .infinity)
+            }
         }
+        .overlay {
+            if items == nil && error == nil {
+                ProgressView()
+            } else if let items, items.isEmpty, error == nil {
+                ContentUnavailableView(tr("no_attempts"), systemImage: "clock", description: Text(tr("no_attempts_text")))
+            }
+        }
+        .navigationTitle(tr("attempts"))
         .refreshable { await load(1) }
         .task { await load(1) }
     }
@@ -322,91 +275,77 @@ struct HistoryView: View {
 }
 
 struct ProfileView: View {
-    let openHistory: () -> Void
-    let onBack: () -> Void
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var prefs: Prefs
-    @State private var pickLanguage = false
-    @State private var pickTheme = false
+    @EnvironmentObject private var router: Router
     @State private var editing = false
     @State private var newName = ""
     @State private var confirmDelete = false
     @State private var error: String?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 12) {
-                    Button(action: onBack) {
-                        Image(systemName: "arrow.left").font(.system(size: 17, weight: .semibold)).foregroundStyle(Mn.ink2)
-                            .frame(width: 44, height: 44).glass(radius: 22)
+        Form {
+            Section {
+                HStack(spacing: 14) {
+                    Avatar(name: session.user?.name ?? "", size: 56)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(session.user?.name ?? "").font(.headline)
+                        if let e = session.user?.email ?? session.user?.username { Text(mask(e)).font(.subheadline).foregroundStyle(.secondary) }
+                        Pill(text: tr("mynine_student"), bg: Mn.accentSoft, fg: Mn.accentDark)
                     }
-                    ScreenTitle(text: tr("profile"))
                 }
-                .padding(.top, 12)
-
+                .padding(.vertical, 4)
                 Button { newName = session.user?.name ?? ""; editing = true } label: {
-                    HStack(spacing: 14) {
-                        Avatar(name: session.user?.name ?? "", size: 64)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(session.user?.name ?? "").font(.system(size: 19, weight: .bold)).foregroundStyle(Mn.ink)
-                            if let e = session.user?.email ?? session.user?.username { Text(mask(e)).font(.system(size: 14)).foregroundStyle(Mn.subtle) }
-                            Pill(text: tr("mynine_student"), bg: Mn.accentSoft, fg: Mn.accentDark)
-                        }
-                        Spacer()
+                    Label(tr("change_name"), systemImage: "person.text.rectangle")
+                }
+            }
+
+            Section {
+                LabeledContent {
+                    Text(session.user?.telegramConnected == true ? tr("connected") : tr("not_connected"))
+                        .foregroundStyle(session.user?.telegramConnected == true ? Mn.green : .secondary)
+                } label: {
+                    Label("Telegram", systemImage: "paperplane")
+                }
+                Button { router.show(.attempts) } label: {
+                    Label(tr("history"), systemImage: "clock")
+                }
+                Picker(selection: $prefs.language) {
+                    ForEach(Prefs.Language.allCases, id: \.self) { Text(prefs.languageName($0)).tag($0) }
+                } label: {
+                    Label(tr("language"), systemImage: "globe")
+                }
+                Picker(selection: $prefs.theme) {
+                    ForEach(Prefs.Theme.allCases, id: \.self) { Text(prefs.themeName($0)).tag($0) }
+                } label: {
+                    Label(tr("theme"), systemImage: "moon")
+                }
+            }
+
+            Section {
+                Button {
+                    Task {
+                        _ = try? await API.shared.data(.post, "auth/logout")
+                        session.clear()
                     }
-                    .padding(18).glass(radius: 28)
+                } label: {
+                    Label(tr("exit"), systemImage: "rectangle.portrait.and.arrow.right")
                 }
-                .buttonStyle(.plain)
-
-                VStack(spacing: 0) {
-                    row("person.text.rectangle", tr("change_name")) { newName = session.user?.name ?? ""; editing = true }
-                    Divider()
-                    row("paperplane", "Telegram", value: session.user?.telegramConnected == true ? tr("connected") : tr("not_connected"), valueColor: session.user?.telegramConnected == true ? Mn.green : Mn.subtle)
-                    Divider()
-                    row("clock", tr("history"), value: "›", action: openHistory)
-                    Divider()
-                    row("globe", tr("language"), value: prefs.languageName(prefs.language)) { pickLanguage = true }
-                    Divider()
-                    row("moon", tr("theme"), value: prefs.themeName(prefs.theme)) { pickTheme = true }
+                Button(role: .destructive) { confirmDelete = true } label: {
+                    Label(tr("delete_account"), systemImage: "trash")
                 }
-                .glass()
-
-                VStack(spacing: 0) {
-                    row("rectangle.portrait.and.arrow.right", tr("exit")) {
-                        Task {
-                            _ = try? await API.shared.data(.post, "auth/logout")
-                            session.clear()
-                        }
+            } footer: {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let error { Text(error).foregroundStyle(Mn.red) }
+                    HStack(spacing: 0) {
+                        Text("Mynine \(API.shared.appVersion) · ")
+                        Link(tr("privacy"), destination: API.shared.baseURL.appendingPathComponent("privacy"))
                     }
-                    Divider()
-                    row("trash", tr("delete_account"), tint: Mn.red) { confirmDelete = true }
                 }
-                .glass()
-
-                if let error { Text(error).font(.system(size: 14)).foregroundStyle(Mn.red) }
-
-                HStack(spacing: 0) {
-                    Text("Mynine \(API.shared.appVersion) · ").font(.system(size: 13)).foregroundStyle(Mn.subtle)
-                    Link(tr("privacy"), destination: API.shared.baseURL.appendingPathComponent("privacy")).font(.system(size: 13, weight: .semibold))
-                }
-                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, tabBarSpace)
         }
-        .confirmationDialog(tr("language"), isPresented: $pickLanguage, titleVisibility: .visible) {
-            ForEach(Prefs.Language.allCases, id: \.self) { l in
-                Button((l == prefs.language ? "✓ " : "") + prefs.languageName(l)) { prefs.language = l }
-            }
-            Button(tr("cancel"), role: .cancel) {}
-        }
-        .confirmationDialog(tr("theme"), isPresented: $pickTheme, titleVisibility: .visible) {
-            ForEach(Prefs.Theme.allCases, id: \.self) { t in
-                Button((t == prefs.theme ? "✓ " : "") + prefs.themeName(t)) { prefs.theme = t }
-            }
-            Button(tr("cancel"), role: .cancel) {}
-        }
+        .navigationTitle(tr("profile"))
+        .navigationBarTitleDisplayMode(.inline)
         .alert(tr("name"), isPresented: $editing) {
             TextField(tr("full_name"), text: $newName)
             Button(tr("save")) {
@@ -432,21 +371,6 @@ struct ProfileView: View {
         } message: {
             Text(tr("delete_text"))
         }
-    }
-
-    private func row(_ icon: String, _ title: String, value: String? = nil, valueColor: Color = Mn.subtle, tint: Color = Mn.accent, action: (() -> Void)? = nil) -> some View {
-        Button { action?() } label: {
-            HStack(spacing: 12) {
-                Image(systemName: icon).foregroundStyle(tint).frame(width: 22)
-                Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(tint == Mn.red ? Mn.red : Mn.ink)
-                Spacer()
-                if let value { Text(value).font(.system(size: 15, weight: .medium)).foregroundStyle(valueColor) }
-            }
-            .padding(.horizontal, 16).padding(.vertical, 17)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(action == nil)
     }
 
     private func mask(_ value: String) -> String {

@@ -5,8 +5,6 @@ struct TestsView: View {
     let title: String
     let module: String?
     let full: Bool
-    var onBack: (() -> Void)?
-    @EnvironmentObject private var router: Router
     @State private var search = ""
     @State private var items: [TestItem]?
     @State private var page = 1
@@ -14,43 +12,33 @@ struct TestsView: View {
     @State private var error: String?
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    if let onBack {
-                        Button(action: onBack) {
-                            Image(systemName: "arrow.left").font(.system(size: 17, weight: .semibold)).foregroundStyle(Mn.ink2)
-                                .frame(width: 44, height: 44).glass(radius: 22)
-                        }
-                    }
-                    ScreenTitle(text: title)
-                }
-                .padding(.top, 12)
-                HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(Mn.subtle)
-                    TextField(tr("search_hint"), text: $search)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .submitLabel(.search)
-                }
-                .padding(.horizontal, 18).frame(height: 50)
-                .glass(radius: 25, strong: true)
-
-                if let error { ErrorCard(message: error) { Task { await load(1) } } }
-                if items == nil && error == nil { ProgressView().frame(maxWidth: .infinity).padding(40) }
-                if let items, items.isEmpty { Text(tr("nothing_found")).foregroundStyle(Mn.subtle).frame(maxWidth: .infinity).padding(24) }
-
-                ForEach(items ?? []) { t in
-                    Button { router.open(.test(t.id, skill: module)) } label: { TestCard(test: t) }.buttonStyle(.plain)
-                }
-                if items != nil && page < lastPage {
-                    Button(tr("load_more")) { Task { await load(page + 1) } }
-                        .font(.system(size: 15, weight: .semibold)).foregroundStyle(Mn.accent).frame(maxWidth: .infinity).padding(14)
+        List {
+            if let error {
+                Section { ErrorCard(message: error) { Task { await load(1) } } }
+            }
+            ForEach(items ?? []) { t in
+                NavigationLink(value: Route.test(t.id, skill: module)) { TestCard(test: t) }
+            }
+            if items != nil && page < lastPage {
+                Button(tr("load_more")) { Task { await load(page + 1) } }
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .overlay {
+            if items == nil && error == nil {
+                ProgressView()
+            } else if let items, items.isEmpty, error == nil {
+                if search.isEmpty {
+                    ContentUnavailableView(tr("nothing_found"), systemImage: "doc.text.magnifyingglass")
+                } else {
+                    ContentUnavailableView.search(text: search)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, tabBarSpace)
         }
-        .scrollDismissesKeyboard(.interactively)
+        .navigationTitle(title)
+        .searchable(text: $search, prompt: tr("search_hint"))
+        .autocorrectionDisabled()
+        .textInputAutocapitalization(.never)
         .refreshable { await load(1) }
         .task(id: search) {
             try? await Task.sleep(nanoseconds: search.isEmpty ? 0 : 350_000_000)
@@ -85,22 +73,20 @@ struct TestCard: View {
     let test: TestItem
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(test.name).font(.system(size: 16, weight: .bold)).foregroundStyle(Mn.ink)
+                Text(test.name).font(.headline)
                 Spacer()
                 if test.inProgressAttemptId != nil { Pill(text: tr("in_progress"), bg: Mn.accentSoft, fg: Mn.accentDark) }
                 else if test.lastFinishedAttemptId != nil { Pill(text: tr("solved"), bg: Mn.greenSoft, fg: Mn.green) }
             }
             HStack(spacing: 6) {
                 ForEach(test.modules, id: \.typeId) { Pill(text: $0.title) }
-                Text(Fmt.minutes(test.modules.reduce(0) { $0 + ($1.durationSeconds ?? 0) })).font(.system(size: 13)).foregroundStyle(Mn.subtle)
+                Text(Fmt.minutes(test.modules.reduce(0) { $0 + ($1.durationSeconds ?? 0) })).font(.subheadline).foregroundStyle(.secondary)
             }
-            if let folder = test.folder { Text(folder.name).font(.system(size: 13)).foregroundStyle(Mn.subtle) }
+            if let folder = test.folder { Text(folder.name).font(.subheadline).foregroundStyle(.secondary) }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .glass()
+        .padding(.vertical, 4)
     }
 }
 
@@ -109,98 +95,73 @@ struct TestDetailView: View {
     /// Opened from a skill tab: only that skill is ticked; the student may tick the others too.
     var skill: String?
     @EnvironmentObject private var router: Router
-    @Environment(\.dismiss) private var dismiss
     @State private var test: TestItem?
     @State private var selected: Set<String> = []
     @State private var error: String?
     @State private var starting = false
 
     var body: some View {
-        ZStack {
-            GlassBackground(variant: 1)
-            VStack(spacing: 0) {
-                HStack(spacing: 12) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "arrow.left").font(.system(size: 17, weight: .semibold)).foregroundStyle(Mn.ink2)
-                            .frame(width: 44, height: 44).glass(radius: 22)
+        Form {
+            if let error {
+                Section { ErrorCard(message: error) { Task { await load() } } }
+            }
+            if let t = test {
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(t.name).font(.title.bold())
+                        Text([t.folder?.name.trimmingCharacters(in: .whitespaces) ?? "", t.variant == "general" ? "General Training" : "Academic", tr("module_count", t.modules.count), Fmt.minutes(t.modules.reduce(0) { $0 + ($1.durationSeconds ?? 0) })].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.subheadline).foregroundStyle(.secondary)
                     }
-                    Text(tr("tests")).font(.system(size: 14, weight: .semibold)).foregroundStyle(Mn.subtle)
-                    Spacer()
-                }
-                .padding(.horizontal, 20).padding(.top, 8)
-
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        if let error { ErrorCard(message: error) { Task { await load() } } }
-                        if let t = test {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(t.name).font(.system(size: 28, weight: .heavy)).foregroundStyle(Mn.ink)
-                                Text([t.folder?.name.trimmingCharacters(in: .whitespaces) ?? "", t.variant == "general" ? "General Training" : "Academic", tr("module_count", t.modules.count), Fmt.minutes(t.modules.reduce(0) { $0 + ($1.durationSeconds ?? 0) })].filter { !$0.isEmpty }.joined(separator: " · "))
-                                    .font(.system(size: 15)).foregroundStyle(Mn.muted)
-                            }
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(tr("which_modules")).font(.system(size: 13, weight: .bold)).foregroundStyle(Mn.subtle).padding(.leading, 12).padding(.top, 10)
-                                ForEach(t.modules, id: \.typeId) { m in
-                                    let on = selected.contains(m.type)
-                                    Button {
-                                        if on { selected.remove(m.type) } else { selected.insert(m.type) }
-                                    } label: {
-                                        HStack(spacing: 12) {
-                                            Image(systemName: on ? "checkmark.square.fill" : "square").font(.system(size: 24)).foregroundStyle(on ? Mn.accent : Mn.fieldBorder)
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                Text(m.title).font(.system(size: 16, weight: .bold)).foregroundStyle(Mn.ink)
-                                                Text(tr("parts_questions", m.partsCount ?? 0, m.questionsCount ?? 0, Fmt.minutes(m.durationSeconds ?? 0))).font(.system(size: 13)).foregroundStyle(Mn.subtle)
-                                            }
-                                            Spacer()
-                                        }
-                                        .padding(.horizontal, 12).padding(.vertical, 14)
-                                        .background(on ? Mn.raised : .clear, in: RoundedRectangle(cornerRadius: 22))
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                            .padding(8).glass(radius: 28)
-
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text(tr("rules")).font(.system(size: 15, weight: .bold)).foregroundStyle(Mn.ink)
-                                rule("headphones", tr("rule_audio"))
-                                rule("square.and.arrow.down", tr("rule_save"))
-                                rule("timer", tr("rule_timer"))
-                            }
-                            .padding(18).glass()
-                        } else if error == nil {
-                            ProgressView().frame(maxWidth: .infinity).padding(40)
-                        }
-                    }
-                    .padding(.horizontal, 20).padding(.vertical, 18)
+                    .padding(.vertical, 4)
                 }
 
-                if let t = test {
-                    let chosen = t.modules.filter { selected.contains($0.type) }
-                    let all = chosen.count == t.modules.count
-                    VStack(spacing: 8) {
-                        // Any combination: fewer than all modules go as "listening,reading"; all of them is the full test.
-                        PrimaryButton(title: t.inProgressAttemptId != nil ? tr("continue_") : tr("start_with", Fmt.minutes(chosen.reduce(0) { $0 + ($1.durationSeconds ?? 0) })), loading: starting, enabled: !chosen.isEmpty) {
-                            start(t, module: all ? nil : chosen.map(\.type).joined(separator: ","))
+                Section(tr("which_modules")) {
+                    ForEach(t.modules, id: \.typeId) { m in
+                        Toggle(isOn: Binding(
+                            get: { selected.contains(m.type) },
+                            set: { on in if on { selected.insert(m.type) } else { selected.remove(m.type) } }
+                        )) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(m.title).font(.headline)
+                                Text(tr("parts_questions", m.partsCount ?? 0, m.questionsCount ?? 0, Fmt.minutes(m.durationSeconds ?? 0))).font(.subheadline).foregroundStyle(.secondary)
+                            }
                         }
-                        if let last = t.lastFinishedAttemptId {
-                            Button(tr("see_last_result")) { router.open(.result(last)) }.font(.system(size: 14, weight: .semibold)).foregroundStyle(Mn.accent)
-                        }
-                        if all && chosen.count > 1 { Text(tr("order")).font(.system(size: 13)).foregroundStyle(Mn.subtle) }
                     }
-                    .padding(.horizontal, 20).padding(.bottom, 8)
+                }
+
+                Section(tr("rules")) {
+                    rule("headphones", tr("rule_audio"))
+                    rule("square.and.arrow.down", tr("rule_save"))
+                    rule("timer", tr("rule_timer"))
                 }
             }
         }
-        .toolbar(.hidden, for: .navigationBar)
+        .overlay { if test == nil && error == nil { ProgressView() } }
+        .navigationTitle(tr("tests"))
+        .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom) {
+            if let t = test {
+                let chosen = t.modules.filter { selected.contains($0.type) }
+                let all = chosen.count == t.modules.count
+                VStack(spacing: 8) {
+                    // Any combination: fewer than all modules go as "listening,reading"; all of them is the full test.
+                    PrimaryButton(title: t.inProgressAttemptId != nil ? tr("continue_") : tr("start_with", Fmt.minutes(chosen.reduce(0) { $0 + ($1.durationSeconds ?? 0) })), loading: starting, enabled: !chosen.isEmpty) {
+                        start(t, module: all ? nil : chosen.map(\.type).joined(separator: ","))
+                    }
+                    if let last = t.lastFinishedAttemptId {
+                        NavigationLink(tr("see_last_result"), value: Route.result(last)).font(.subheadline.weight(.semibold))
+                    }
+                    if all && chosen.count > 1 { Text(tr("order")).font(.footnote).foregroundStyle(.secondary) }
+                }
+                .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 8)
+                .background(.bar)
+            }
+        }
         .task { await load() }
     }
 
     private func rule(_ icon: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon).foregroundStyle(Mn.accent).frame(width: 20)
-            Text(text).font(.system(size: 14)).foregroundStyle(Mn.muted)
-        }
+        Label(text, systemImage: icon).font(.subheadline)
     }
 
     private func load() async {
