@@ -17,7 +17,7 @@ return [
     'ios' => [
         'latest' => env('MOBILE_IOS_LATEST', '1.0.0'),
         'min_supported' => env('MOBILE_IOS_MIN', '1.0.0'),
-        'store_url' => env('MOBILE_IOS_STORE_URL', 'https://apps.apple.com/app/mynine'),
+        'store_url' => env('MOBILE_IOS_STORE_URL', 'https://apps.apple.com/app/id6848935235'),
     ],
 
     // Google id_token audiences accepted by POST /student/auth/google (web client + Android/iOS clients).
