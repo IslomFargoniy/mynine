@@ -43,9 +43,7 @@ class MockTestPdfParser
 
     public static function provider(): string
     {
-        $provider = config('services.mock_import.provider');
-
-        return in_array($provider, ['claude', 'gemini'], true) ? $provider : 'openai';
+        return \App\Support\AiSettings::importProvider();
     }
 
     /**

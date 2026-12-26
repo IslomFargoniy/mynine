@@ -37,7 +37,7 @@ class GeminiService
 
     public static function configured(): bool
     {
-        return trim((string) config('services.gemini.key')) !== '';
+        return \App\Support\AiSettings::key('gemini') !== '';
     }
 
     public function model(): string
@@ -401,7 +401,7 @@ class GeminiService
 
     private function http(int $timeout): PendingRequest
     {
-        return Http::withHeaders(['x-goog-api-key' => (string) config('services.gemini.key')])
+        return Http::withHeaders(['x-goog-api-key' => \App\Support\AiSettings::key('gemini')])
             ->acceptJson()
             ->connectTimeout(30)
             ->timeout($timeout);

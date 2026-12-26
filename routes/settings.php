@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Settings\AiSettingsController;
 use App\Http\Controllers\Settings\PasswordController;
 use App\Http\Controllers\Settings\ProfileController;
 use Illuminate\Support\Facades\Route;
@@ -20,4 +21,11 @@ Route::middleware('auth')->group(function () {
     Route::get('settings/appearance', function () {
         return Inertia::render('settings/appearance');
     })->name('appearance');
+
+    // AI provider and API keys (Writing evaluation, test parser, Mock Bank import): the SuperAdmin only.
+    Route::middleware('role:SuperAdmin')->group(function () {
+        Route::get('settings/ai', [AiSettingsController::class, 'edit'])->name('ai-settings.edit');
+        Route::put('settings/ai', [AiSettingsController::class, 'update'])->name('ai-settings.update');
+        Route::post('settings/ai/test', [AiSettingsController::class, 'test'])->middleware('throttle:20,1')->name('ai-settings.test');
+    });
 });

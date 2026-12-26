@@ -41,7 +41,7 @@ class ClaudeService
 
     public static function configured(): bool
     {
-        return trim((string) config('services.anthropic.key')) !== '';
+        return \App\Support\AiSettings::key('claude') !== '';
     }
 
     /** Tests: a client with a faked transport. */
@@ -337,7 +337,7 @@ class ClaudeService
         }
 
         return $this->client = new Client(
-            apiKey: (string) config('services.anthropic.key'),
+            apiKey: \App\Support\AiSettings::key('claude'),
             requestOptions: [
                 'timeout' => (float) config('services.anthropic.timeout', 600),
                 'streamIdleTimeout' => 300.0,

@@ -570,7 +570,8 @@
         "description": "Profil va hisob sozlamalarini boshqaring",
         "password": "Parol",
         "profile": "Profil",
-        "title": "Sozlamalar"
+        "title": "Sozlamalar",
+        "ai": "AI"
     },
     "shortSerialNumber": "Qisqa seriya raqam",
     "show": "Ko'rsatish",
@@ -1551,5 +1552,27 @@
         "filter_all": "Hammasi",
         "filter_full": "To'liq test",
         "badge": "Modul"
+    },
+    "ai_settings": {
+        "title": "AI sozlamalari",
+        "provider_heading": "AI provayder",
+        "provider_description": "Insholarni qaysi xizmat baholaydi va test fayllarini qaysi xizmat o'qiydi. Bu sahifani faqat SuperAdmin ko'radi.",
+        "text_provider": "Writing baholash va test parser",
+        "text_provider_hint": "Talabalarning Writing javoblarini baholaydi va yuklangan test hujjatlarini o'qiydi.",
+        "import_provider": "Mock Bank PDF import",
+        "import_provider_hint": "Mock test PDF'larini o'qiydi (savollar, javoblar, rasmlar).",
+        "keys_heading": "API kalitlar",
+        "keys_description": "Kalitlar shifrlangan holda saqlanadi va qayta ko'rsatilmaydi. Joriy kalitni qoldirish uchun maydonni bo'sh qoldiring. Bu yerda saqlangan kalit .env dagisidan ustun turadi.",
+        "saved_here": "Shu yerda saqlangan",
+        "from_env": ".env dan",
+        "no_key": "kalit yo'q",
+        "keep_placeholder": "Joriy kalit qolishi uchun bo'sh qoldiring",
+        "test": "Sinash",
+        "testing": "Sinalmoqda…",
+        "test_ok": "Ishlayapti: kalit to'g'ri va hisobda mablag' bor.",
+        "test_failed": "Sinov so'rovi bajarilmadi.",
+        "clear_key": "Saqlangan kalitni o'chirish (yana .env ishlatiladi)",
+        "save": "Saqlash",
+        "saved": "Saqlandi."
     }
 }

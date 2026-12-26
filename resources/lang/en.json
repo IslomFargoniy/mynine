@@ -570,7 +570,8 @@
         "description": "Manage your profile and account settings",
         "password": "Password",
         "profile": "Profile",
-        "title": "Settings"
+        "title": "Settings",
+        "ai": "AI"
     },
     "shortSerialNumber": "Short Serial Number",
     "show": "Show",
@@ -1551,5 +1552,27 @@
         "filter_all": "All",
         "filter_full": "Full test",
         "badge": "Module"
+    },
+    "ai_settings": {
+        "title": "AI settings",
+        "provider_heading": "AI provider",
+        "provider_description": "Which service checks essays and reads test files. Only the SuperAdmin sees this page.",
+        "text_provider": "Writing evaluation and test parser",
+        "text_provider_hint": "Scores students' Writing answers and parses uploaded test documents.",
+        "import_provider": "Mock Bank PDF import",
+        "import_provider_hint": "Reads mock test PDFs (questions, answers, pictures).",
+        "keys_heading": "API keys",
+        "keys_description": "Keys are stored encrypted and never shown again. Leave a field empty to keep the current key. A key saved here replaces the one in .env.",
+        "saved_here": "Saved here",
+        "from_env": "From .env",
+        "no_key": "no key",
+        "keep_placeholder": "Leave empty to keep the current key",
+        "test": "Test",
+        "testing": "Testing…",
+        "test_ok": "Works: the key is valid and the account has credit.",
+        "test_failed": "Test request failed.",
+        "clear_key": "Remove the saved key (use .env again)",
+        "save": "Save",
+        "saved": "Saved."
     }
 }

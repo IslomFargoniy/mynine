@@ -19,7 +19,7 @@ class OpenAIService
 
     public function __construct()
     {
-        $this->client = OpenAI::client(config('services.openai.key'));
+        $this->client = OpenAI::client(\App\Support\AiSettings::key('openai'));
     }
 
     public function usingClient(Client $client): static
@@ -306,7 +306,7 @@ EOT;
         }
 
         return OpenAI::factory()
-            ->withApiKey((string) config('services.openai.key'))
+            ->withApiKey(\App\Support\AiSettings::key('openai'))
             ->withHttpClient(new \GuzzleHttp\Client(['timeout' => (int) config('services.openai.import_timeout', 300)]))
             ->make();
     }

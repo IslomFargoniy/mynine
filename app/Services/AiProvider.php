@@ -4,15 +4,13 @@ namespace App\Services;
 
 /**
  * Which service does the text jobs (Writing evaluation, test document parser): Claude, Gemini or OpenAI
- * (config services.ai.provider; default Claude when ANTHROPIC_API_KEY is set).
+ * (Settings → AI, else config services.ai.provider; see AiSettings).
  */
 class AiProvider
 {
     public static function name(): string
     {
-        $provider = config('services.ai.provider');
-
-        return in_array($provider, ['claude', 'gemini'], true) ? $provider : 'openai';
+        return \App\Support\AiSettings::textProvider();
     }
 
     public static function text(): ClaudeService|GeminiService|OpenAIService
