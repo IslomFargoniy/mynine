@@ -71,7 +71,7 @@ return [
         'essay_effort' => env('ANTHROPIC_ESSAY_EFFORT', 'medium'),
     ],
     'ai' => [
-        // Writing evaluation + test document parser: "claude" or "openai"
+        // Writing evaluation + test document parser: "claude", "gemini" or "openai"
         'provider' => env('AI_PROVIDER', env('ANTHROPIC_API_KEY') ? 'claude' : 'openai'),
     ],
     'health' => [

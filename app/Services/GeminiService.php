@@ -15,7 +15,8 @@ use Illuminate\Support\Sleep;
 use RuntimeException;
 
 /**
- * Google Gemini (generativelanguage REST API) for the Mock Bank "Import from PDF".
+ * Google Gemini (generativelanguage REST API): the Mock Bank "Import from PDF", Writing evaluation and the
+ * test document parser (when services.ai.provider is "gemini").
  *
  * The question paper and the answer key go to the model as PDF files (inline base64, or the Files API
  * for big files), so it sees the real layout: option lists, tables, gap-fill blocks and two-column
@@ -206,16 +207,102 @@ class GeminiService
     }
 
     /**
+     * IELTS Writing evaluation; returns the JSON string EvaluateEssayJob expects (same contract as ClaudeService).
+     */
+    public function evaluateEssay(string $taskPrompt, string $questionText, string $essayText): string
+    {
+        $band = ['type' => 'NUMBER'];
+        $schema = [
+            'type' => 'OBJECT',
+            'properties' => [
+                'overall' => $band,
+                'scores' => [
+                    'type' => 'OBJECT',
+                    'properties' => [
+                        'task_response' => $band,
+                        'coherence_cohesion' => $band,
+                        'lexical_resource' => $band,
+                        'grammatical_range_accuracy' => $band,
+                    ],
+                    'required' => ['task_response', 'coherence_cohesion', 'lexical_resource', 'grammatical_range_accuracy'],
+                ],
+                'feedback' => ['type' => 'STRING'],
+            ],
+            'required' => ['overall', 'scores', 'feedback'],
+        ];
+
+        $result = $this->generateJson(
+            [$this->textPart(OpenAIService::essayPrompt($taskPrompt, $questionText, $essayText))],
+            $schema,
+            'You are an IELTS writing examiner. You must return your evaluation in the requested JSON structure.',
+            null,
+        );
+
+        return (string) json_encode($result, JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * Legacy "Import test from document" parser. Same contract as OpenAIService::parseTestDocument.
+     *
+     * @return array<string, mixed>
+     */
+    public function parseTestDocument(string $rawText): array
+    {
+        $nullableString = ['type' => 'STRING', 'nullable' => true];
+        $option = [
+            'type' => 'OBJECT',
+            'properties' => ['textarea' => ['type' => 'STRING'], 'is_correct' => ['type' => 'BOOLEAN']],
+            'required' => ['textarea', 'is_correct'],
+        ];
+        $question = [
+            'type' => 'OBJECT',
+            'properties' => [
+                'textarea' => ['type' => 'STRING'],
+                'answer_text' => $nullableString,
+                'options' => ['type' => 'ARRAY', 'items' => $option],
+            ],
+            'required' => ['textarea', 'answer_text', 'options'],
+        ];
+        $section = [
+            'type' => 'OBJECT',
+            'properties' => [
+                'textarea' => ['type' => 'STRING'],
+                'question_type' => ['type' => 'STRING', 'enum' => ['multiple_choice', 'multiple_response', 'true_false', 'yes_no', 'fill_blank', 'matching', 'essay', 'complete_section', 'drag_and_drop']],
+                'from_option' => $nullableString,
+                'to_option' => $nullableString,
+                'options' => ['type' => 'ARRAY', 'items' => ['type' => 'STRING']],
+                'questions' => ['type' => 'ARRAY', 'items' => $question],
+            ],
+            'required' => ['textarea', 'question_type', 'from_option', 'to_option', 'options', 'questions'],
+        ];
+        $schema = [
+            'type' => 'OBJECT',
+            'properties' => ['sections' => ['type' => 'ARRAY', 'items' => $section]],
+            'required' => ['sections'],
+        ];
+
+        try {
+            return $this->generateJson(
+                [$this->textPart(OpenAIService::testDocumentPrompt($rawText))],
+                $schema,
+                'You are a precise IELTS parser. You must parse the raw text and return your output as structured JSON matching the database schema.',
+            );
+        } catch (\Exception $e) {
+            return ['sections' => [], 'error' => $e->getMessage()];
+        }
+    }
+
+    /**
      * One generateContent call with JSON output.
      *
      * @param  array<int, array<string, mixed>>  $parts
      * @param  array<string, mixed>|null  $schema
      * @return array<string, mixed>
      */
-    public function generateJson(array $parts, ?array $schema = null): array
+    public function generateJson(array $parts, ?array $schema = null, ?string $system = null, ?float $temperature = 0.0): array
     {
         $generationConfig = array_filter([
-            'temperature' => 0,
+            'temperature' => $temperature,
             'responseMimeType' => 'application/json',
             'responseSchema' => $schema,
             'maxOutputTokens' => (int) config('services.gemini.import_max_tokens', 65536),
@@ -226,7 +313,7 @@ class GeminiService
         }
 
         $payload = [
-            'systemInstruction' => ['parts' => [['text' => 'You are a meticulous IELTS test digitiser. You copy content faithfully from the attached documents and return only valid JSON in the requested schema.']]],
+            'systemInstruction' => ['parts' => [['text' => $system ?? 'You are a meticulous IELTS test digitiser. You copy content faithfully from the attached documents and return only valid JSON in the requested schema.']]],
             'contents' => [['role' => 'user', 'parts' => $parts]],
             'generationConfig' => $generationConfig,
         ];

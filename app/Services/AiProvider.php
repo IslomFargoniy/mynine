@@ -3,18 +3,24 @@
 namespace App\Services;
 
 /**
- * Which service does the text jobs (Writing evaluation, test document parser): Claude or OpenAI
- * (config services.ai.provider, default Claude when ANTHROPIC_API_KEY is set).
+ * Which service does the text jobs (Writing evaluation, test document parser): Claude, Gemini or OpenAI
+ * (config services.ai.provider; default Claude when ANTHROPIC_API_KEY is set).
  */
 class AiProvider
 {
     public static function name(): string
     {
-        return config('services.ai.provider') === 'claude' ? 'claude' : 'openai';
+        $provider = config('services.ai.provider');
+
+        return in_array($provider, ['claude', 'gemini'], true) ? $provider : 'openai';
     }
 
-    public static function text(): ClaudeService|OpenAIService
+    public static function text(): ClaudeService|GeminiService|OpenAIService
     {
-        return self::name() === 'claude' ? app(ClaudeService::class) : app(OpenAIService::class);
+        return match (self::name()) {
+            'claude' => app(ClaudeService::class),
+            'gemini' => app(GeminiService::class),
+            default => app(OpenAIService::class),
+        };
     }
 }
