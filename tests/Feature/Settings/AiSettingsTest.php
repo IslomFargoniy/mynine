@@ -101,6 +101,12 @@ test('"Test" sends a one-token request with the saved key and reports the provid
     $this->actingAs($superAdmin)->postJson('/settings/ai/test', ['provider' => 'openai'])
         ->assertJson(['ok' => false]);
 
+    // a key typed but not saved yet is tested as is
+    $this->actingAs($superAdmin)->postJson('/settings/ai/test', ['provider' => 'openai', 'key' => 'sk-typed'])
+        ->assertJson(['ok' => true]);
+    Http::assertSent(fn (Request $r) => $r->hasHeader('Authorization', 'Bearer sk-typed'));
+    expect(AiSettings::keySource('openai'))->toBeNull();
+
     AiSettings::save(['keys' => ['openai' => 'sk-ok']]);
     $this->actingAs($superAdmin)->postJson('/settings/ai/test', ['provider' => 'openai'])
         ->assertJson(['ok' => true]);

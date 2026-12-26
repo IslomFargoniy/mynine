@@ -59,12 +59,17 @@ class AiSettingsController extends Controller
     }
 
     /**
-     * A one-token request with the saved key: shows whether the key works and the account has credit.
+     * A one-token request with the typed (or saved) key: shows whether the key works and the account has credit.
      */
     public function test(Request $request): JsonResponse
     {
-        $provider = $request->validate(['provider' => ['required', Rule::in(AiSettings::PROVIDERS)]])['provider'];
-        $key = AiSettings::key($provider);
+        $validated = $request->validate([
+            'provider' => ['required', Rule::in(AiSettings::PROVIDERS)],
+            'key' => ['nullable', 'string', 'max:500'],
+        ]);
+        $provider = $validated['provider'];
+        // A key typed in the field but not saved yet is tested as is; otherwise the saved / .env one.
+        $key = trim((string) ($validated['key'] ?? '')) ?: AiSettings::key($provider);
         if ($key === '') {
             return response()->json(['ok' => false, 'message' => 'No API key.']);
         }

@@ -59,7 +59,7 @@ export default function AiSettings({ textProvider, importProvider, providers }: 
     const test = async (provider: Provider) => {
         setTests((s) => ({ ...s, [provider]: { loading: true } }));
         try {
-            const res = await axios.post(route('ai-settings.test'), { provider });
+            const res = await axios.post(route('ai-settings.test'), { provider, key: data.keys[provider] || null });
             setTests((s) => ({ ...s, [provider]: { ok: res.data.ok, message: res.data.message } }));
         } catch {
             setTests((s) => ({ ...s, [provider]: { ok: false, message: t('ai_settings.test_failed') } }));
@@ -137,7 +137,7 @@ export default function AiSettings({ textProvider, importProvider, providers }: 
                                         <Button
                                             type="button"
                                             variant="outline"
-                                            disabled={!info.source || result?.loading}
+                                            disabled={(!info.source && !data.keys[p.id]) || result?.loading}
                                             onClick={() => test(p.id)}
                                         >
                                             {result?.loading ? t('ai_settings.testing') : t('ai_settings.test')}
