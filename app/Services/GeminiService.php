@@ -299,7 +299,7 @@ class GeminiService
      * @param  array<string, mixed>|null  $schema
      * @return array<string, mixed>
      */
-    public function generateJson(array $parts, ?array $schema = null, ?string $system = null, ?float $temperature = 0.0): array
+    public function generateJson(array $parts, ?array $schema = null, ?string $system = null, int|float|null $temperature = 0): array
     {
         $generationConfig = array_filter([
             'temperature' => $temperature,
